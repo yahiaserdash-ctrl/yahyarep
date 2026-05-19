@@ -1,0 +1,191 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  SUPER_ADMIN
+  SALES_MANAGER
+  INVENTORY_MANAGER
+}
+
+enum OrderStatus {
+  NEW
+  PENDING
+  PROCESSING
+  SHIPPING
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+}
+
+enum DiscountType {
+  NONE
+  PERCENTAGE
+  FIXED
+  COUPON
+}
+
+enum StockMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(SALES_MANAGER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  statusChanges OrderStatusHistory[]
+  pushSubscriptions PushSubscription[]
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String
+  address   String
+  city      String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([phone])
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  nameAr   String
+  nameEn   String
+  isActive Boolean   @default(true)
+
+  products Product[]
+}
+
+model Product {
+  id         String   @id @default(cuid())
+  nameAr     String
+  nameEn     String
+  basePrice  Decimal  @db.Decimal(12, 2)
+  categoryId String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  category   Category    @relation(fields: [categoryId], references: [id])
+  inventory  Inventory?
+  orderItems OrderItem[]
+}
+
+model Inventory {
+  id                String   @id @default(cuid())
+  productId         String   @unique
+  quantity          Int      @default(0)
+  lowStockThreshold Int      @default(10)
+  updatedAt         DateTime @updatedAt
+
+  product   Product         @relation(fields: [productId], references: [id])
+  movements StockMovement[]
+}
+
+model StockMovement {
+  id          String            @id @default(cuid())
+  inventoryId String
+  type        StockMovementType
+  quantity    Int
+  reason      String?
+  createdAt   DateTime          @default(now())
+
+  inventory Inventory @relation(fields: [inventoryId], references: [id])
+}
+
+model Order {
+  id            String        @id @default(cuid())
+  customerId    String
+  status        OrderStatus   @default(NEW)
+  paymentMethod PaymentMethod @default(CASH)
+  discountType  DiscountType  @default(NONE)
+  discountValue Decimal       @default(0) @db.Decimal(12, 2)
+  couponId      String?
+  totalBefore   Decimal       @db.Decimal(12, 2)
+  totalAfter    Decimal       @db.Decimal(12, 2)
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  customer      Customer             @relation(fields: [customerId], references: [id])
+  coupon        Coupon?              @relation(fields: [couponId], references: [id])
+  items         OrderItem[]
+  statusHistory OrderStatusHistory[]
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  productId   String
+  quantity    Int
+  unitPrice   Decimal @db.Decimal(12, 2)
+  customPrice Decimal @db.Decimal(12, 2)
+  subtotal    Decimal @db.Decimal(12, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+}
+
+model OrderStatusHistory {
+  id        String      @id @default(cuid())
+  orderId   String
+  status    OrderStatus
+  changedBy String?
+  note      String?
+  changedAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [changedBy], references: [id])
+}
+
+model Coupon {
+  id        String       @id @default(cuid())
+  code      String       @unique
+  type      DiscountType
+  value     Decimal      @db.Decimal(12, 2)
+  maxUses   Int?
+  usedCount Int          @default(0)
+  isActive  Boolean      @default(true)
+  expiresAt DateTime?
+  createdAt DateTime     @default(now())
+
+  orders Order[]
+}
+
+model PushSubscription {
+  id       String @id @default(cuid())
+  userId   String
+  endpoint String @unique
+  p256dh   String
+  auth     String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SystemSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
